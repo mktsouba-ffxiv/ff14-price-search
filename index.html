@@ -46,10 +46,6 @@
   .search input:focus{outline:2px solid var(--gold);outline-offset:1px}
   .search button{min-height:48px;padding:0 22px;font-size:1rem;font-weight:700;border:0;
     border-radius:12px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
-  .chips button{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);
-    background:var(--panel);color:var(--ink);font-size:.88rem;cursor:pointer}
-  .chips button:hover{border-color:var(--gold)}
   #candidates{margin-top:10px;display:grid;gap:6px}
   #candidates:not(:empty){max-height:min(52vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;
     overscroll-behavior:contain;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
@@ -128,10 +124,9 @@
   </div>
 
   <form class="search" id="searchForm">
-    <input id="q" type="search" placeholder="例：ネコ荷車 / Shark-class / 46834" autocomplete="off" aria-label="アイテム名またはID">
+    <input id="q" type="search" placeholder="例：アイテム名の一部 / Item name / アイテムID" autocomplete="off" aria-label="アイテム名またはID">
     <button type="submit">検索</button>
   </form>
-  <div class="chips" id="chips"></div>
   <div id="candidates"></div>
   <p id="status" role="status"></p>
   <p id="diag" aria-live="polite"></p>
@@ -163,16 +158,6 @@
 </main>
 
 <script>
-var DICT = [
-  {id:46834, ja:"ネコ荷車の角笛", en:"Felyne Support Team Cart Horn"},
-  {id:23904, ja:"シーラカンス級艦橋", en:"Coelacanth-class Bridge"},
-  {id:21794, ja:"シャーク級艦体", en:"Shark-class Pressure Hull"},
-  {id:21795, ja:"シャーク級艦尾", en:"Shark-class Stern"},
-  {id:21792, ja:"シャーク級艦首", en:"Shark-class Bow"},
-  {id:21793, ja:"シャーク級艦橋", en:"Shark-class Bridge"},
-  {id:22528, ja:"ホエール級艦体", en:"Whale-class Pressure Hull"},
-  {id:21796, ja:"ウンキウ級艦首", en:"Unkiu-class Bow"}
-];
 var WORLDS = [
   {dc:"Meteor", worlds:["Belias","Mandragora","Ramuh","Shinryu","Unicorn","Valefor","Yojimbo","Zeromus"]},
   {dc:"Mana", worlds:["Anima","Asura","Chocobo","Hades","Ixion","Masamune","Pandaemonium","Titan"]},
@@ -282,14 +267,6 @@ window.addEventListener("error", function(ev){
   });
 })();
 
-// quick chips
-DICT.forEach(function(item){
-  var b = document.createElement("button");
-  b.type = "button"; b.textContent = item.ja;
-  b.onclick = function(){ loadItem(item.id, item.ja); };
-  $("chips").appendChild(b);
-});
-
 $("searchForm").addEventListener("submit", function(e){
   e.preventDefault();
   search($("q").value.trim());
@@ -378,12 +355,6 @@ function fetchSearchPage(isMore){
       // 既に出ている候補はそのまま使えるようにする
       renderCandidates();
       setStatus("続きを読み込めませんでした。表示中の" + state.list.length + "件から選ぶか、もう一度「もっと見る」を押してください。", true);
-    } else if(state.local.length){
-      searchState = null;
-      setStatus("名前検索サービスに接続できなかったので、内蔵辞書の候補を表示します。", true);
-      state.local.forEach(function(d){
-        $("candidates").appendChild(candidateButton({id:d.id, name:d.ja}));
-      });
     } else {
       searchState = null;
       setStatus("名前検索サービスに接続できませんでした。アイテムID（数字）での検索は使えます。", true);
@@ -396,20 +367,14 @@ function search(q){
   $("candidates").innerHTML = "";
   searchState = null;
   if(/^\d+$/.test(q)){ loadItem(parseInt(q,10), null); return; }
-  var ql = q.toLowerCase();
-  var local = DICT.filter(function(d){
-    return d.ja.indexOf(q) >= 0 || d.en.toLowerCase().indexOf(ql) >= 0;
-  });
   setStatus("「" + q + "」を検索中…");
   var isJa = /[^\x00-\x7F]/.test(q);
   var seen = {}, list = [];
-  local.forEach(function(d){ seen[d.id]=1; list.push({id:d.id,name:d.ja}); });
   searchState = {
     q: q,
     lang: isJa ? "ja" : "en",
     // マーケット取引不可（IsUntradable）・マーケット検索カテゴリなしを候補から除外
     query: '+Name~"' + q.replace(/"/g,"") + '" +IsUntradable=false +ItemSearchCategory>0',
-    local: local,
     seen: seen,
     list: list,
     next: null,
@@ -420,8 +385,6 @@ function search(q){
 }
 
 function resolveName(id){
-  var hit = DICT.filter(function(d){ return d.id === id; })[0];
-  if(hit) return Promise.resolve(hit.ja);
   return fetchJson("https://v2.xivapi.com/api/sheet/Item/" + id + "?fields=Name&language=ja")
     .then(function(d){ return (d.fields && d.fields.Name) || ("アイテムID " + id); })
     .catch(function(){ return "アイテムID " + id; });
@@ -553,8 +516,8 @@ function render(id, name, results){
   }).join("") : '<tr><td colspan="4">取引履歴がありません</td></tr>';
 }
 
-// initial: ネコ荷車の角笛
-loadItem(46834, "ネコ荷車の角笛");
+// initial: アイテム未選択。検索を促す案内だけ表示する
+setStatus("アイテム名やアイテムIDを入れて検索してください。");
 </script>
 </body>
 </html>
