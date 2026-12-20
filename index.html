@@ -354,7 +354,7 @@ function fetchSearchPage(isMore){
     state.next = data.next || null;
     if(state.list.length === 0){
       searchState = null;
-      setStatus("「" + state.q + "」に一致するアイテムが見つかりませんでした。名前の一部やアイテムIDで試してみてください。", true);
+      setStatus("「" + state.q + "」に一致する、マーケットで取引できるアイテムが見つかりませんでした。名前の一部やアイテムIDで試してみてください。", true);
       return;
     }
     if(state.list.length === 1 && !state.next){
@@ -407,7 +407,8 @@ function search(q){
   searchState = {
     q: q,
     lang: isJa ? "ja" : "en",
-    query: 'Name~"' + q.replace(/"/g,"") + '"',
+    // マーケット取引不可（IsUntradable）・マーケット検索カテゴリなしを候補から除外
+    query: '+Name~"' + q.replace(/"/g,"") + '" +IsUntradable=false +ItemSearchCategory>0',
     local: local,
     seen: seen,
     list: list,
