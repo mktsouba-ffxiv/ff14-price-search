@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>FF14価格検索（共有版）</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --panel:#fffdf8; --panel2:#efe9db; --ink:#2b2620; --sub:#6f6656;
+    --line:#ddd3bf; --gold:#a87b1e; --gold-soft:#f3e5c3; --good:#1e7a46; --bad:#b03a2e;
+    --accent:#31572c; --accent-ink:#fff;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#171512; --panel:#221f1a; --panel2:#2b2721; --ink:#ece5d8; --sub:#a89c88;
+      --line:#3d372d; --gold:#e0b64f; --gold-soft:#3a2f16; --good:#5fce8f; --bad:#ff8a7a;
+      --accent:#7fb069; --accent-ink:#14210f;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  main{max-width:880px;margin:0 auto;padding:20px 16px 40px}
+  .page-head{display:flex;align-items:center;gap:16px;margin:2px 0 16px}
+  .coin{width:74px;height:74px;flex:none;border-radius:50%;
+    filter:drop-shadow(0 3px 7px rgba(101,72,12,.38))}
+  @media (prefers-color-scheme: dark){
+    .coin{filter:drop-shadow(0 3px 9px rgba(0,0,0,.65))}
+  }
+  h1{font-size:1.35rem;margin:0 0 3px;letter-spacing:.02em}
+  h1 .gil{color:var(--gold)}
+  .lead{color:var(--sub);font-size:.9rem;margin:0;line-height:1.6}
+  .home-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;
+    padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+  .home-picker label{font-weight:700;font-size:.95rem;white-space:nowrap}
+  .home-picker select{flex:1;min-width:180px;min-height:48px;padding:8px 12px;font-size:1rem;
+    border:1.5px solid var(--gold);border-radius:10px;background:var(--gold-soft);color:var(--ink);font-weight:700}
+  .home-picker select:focus{outline:2px solid var(--gold);outline-offset:1px}
+  .home-picker .hint{color:var(--sub);font-size:.8rem;line-height:1.5}
+  .search{display:flex;gap:8px}
+  .search input{flex:1;min-width:0;min-height:48px;padding:10px 14px;font-size:1rem;
+    border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+  .search input:focus{outline:2px solid var(--gold);outline-offset:1px}
+  .search button{min-height:48px;padding:0 22px;font-size:1rem;font-weight:700;border:0;
+    border-radius:12px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+  .chips button{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:.88rem;cursor:pointer}
+  .chips button:hover{border-color:var(--gold)}
+  #candidates{margin-top:10px;display:grid;gap:6px}
+  #candidates button{text-align:left;min-height:44px;padding:8px 14px;border:1px solid var(--line);
+    border-radius:10px;background:var(--panel);color:var(--ink);font-size:.95rem;cursor:pointer}
+  #candidates button small{color:var(--sub);margin-left:8px}
+  #status{margin:16px 0 0;color:var(--sub);font-size:.9rem;min-height:1.2em}
+  #status.error{color:var(--bad)}
+  #diag{margin:6px 0 0;color:var(--sub);font-size:.78rem;line-height:1.6;word-break:break-all}
+  #diag:empty{display:none}
+  .item-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 4px}
+  .item-head h2{font-size:1.25rem;margin:0}
+  .item-head .id{color:var(--sub);font-size:.85rem}
+  .item-head a{color:var(--gold);font-size:.85rem}
+  .best{margin:10px 0 16px;padding:14px 16px;border-radius:14px;background:var(--gold-soft);
+    border:1px solid var(--gold);font-size:1rem;line-height:1.6}
+  .best b{font-size:1.3rem;color:var(--gold)}
+  h3{font-size:1rem;margin:24px 0 10px}
+  .dc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+  .dc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .dc.cheapest{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .dc.home{grid-column:1/-1;background:var(--gold-soft);border:2px solid var(--gold);padding:18px}
+  .dc.home .scope{font-size:1.05rem}
+  .dc.home .price{font-size:2.1rem;color:var(--gold)}
+  .dc .scope{font-weight:700;font-size:.95rem;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .dc .badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .dc .badge{font-size:.72rem;background:var(--gold);color:#231a05;border-radius:999px;padding:2px 9px;font-weight:700;white-space:nowrap}
+  .dc .badge.home-badge{background:var(--accent);color:var(--accent-ink)}
+  .home-tag{color:var(--accent);font-weight:700;font-size:.78rem;margin-left:6px;white-space:nowrap}
+  .dc .price{font-size:1.45rem;font-weight:800;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+  .dc .price small{font-size:.8rem;font-weight:600;color:var(--sub)}
+  .dc .meta{color:var(--sub);font-size:.83rem;line-height:1.7}
+  .diff-good{color:var(--good);font-weight:700}
+  .diff-bad{color:var(--bad);font-weight:700}
+  table{width:100%;border-collapse:collapse;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.92rem}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line)}
+  tr:last-child td{border-bottom:0}
+  th{background:var(--panel2);font-size:.8rem;color:var(--sub)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .hq{color:var(--gold);font-weight:700;font-size:.78rem;margin-left:6px}
+  .note{margin-top:28px;padding:14px 16px;border:1px dashed var(--line);border-radius:12px;
+    color:var(--sub);font-size:.85rem;line-height:1.8}
+  .note a{color:var(--gold)}
+  .reload{min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);cursor:pointer;font-size:.88rem}
+  @media (max-width:520px){
+    .page-head{gap:12px}
+    .coin{width:58px;height:58px}
+    .dc-grid{grid-template-columns:1fr 1fr}
+    .dc .price{font-size:1.15rem}
+    .dc.home .price{font-size:1.8rem}
+    .home-picker select{min-width:140px}
+    th,td{padding:8px 10px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="page-head">
+    <img class="coin" src="data:image/webp;base64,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" alt="" width="74" height="74">
+    <div>
+      <h1>FF14 <span class="gil">価格検索</span></h1>
+      <p class="lead">アイテム名を入れると、ワールドごとの最安値が比べられます。買う前にちょっと確認したいときにどうぞ。</p>
+    </div>
+  </header>
+
+  <div class="home-picker">
+    <label for="homeWorld">自ワールド</label>
+    <select id="homeWorld" aria-label="自ワールドを選択"></select>
+    <span class="hint">選んだワールドの最安値が大きく表示されます。次に開いたときもそのまま使えます。</span>
+  </div>
+
+  <form class="search" id="searchForm">
+    <input id="q" type="search" placeholder="例：ネコ荷車 / Shark-class / 46834" autocomplete="off" aria-label="アイテム名またはID">
+    <button type="submit">検索</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <div id="candidates"></div>
+  <p id="status" role="status"></p>
+  <p id="diag" aria-live="polite"></p>
+
+  <section id="result" hidden>
+    <div class="item-head">
+      <h2 id="itemName"></h2>
+      <span class="id" id="itemId"></span>
+      <a id="uniLink" href="#" target="_blank" rel="noopener">Universalisで見る ↗</a>
+      <button class="reload" id="reloadBtn" type="button">価格を再取得</button>
+    </div>
+    <div class="best" id="best"></div>
+
+    <h3>DC別 最安値</h3>
+    <div class="dc-grid" id="dcGrid"></div>
+
+    <h3>出品上位（日本全体・安い順）</h3>
+    <table><thead><tr><th>ワールド</th><th class="num">単価</th><th class="num">個数</th><th class="num">合計</th></tr></thead>
+    <tbody id="listings"></tbody></table>
+
+    <h3>直近の取引（日本全体）</h3>
+    <table><thead><tr><th>日時</th><th>ワールド</th><th class="num">単価</th><th class="num">個数</th></tr></thead>
+    <tbody id="history"></tbody></table>
+  </section>
+
+  <div class="note">
+    価格は有志の <a href="https://universalis.app/" target="_blank" rel="noopener">Universalis</a> のデータです。実際の出品とずれていることもあるので、買う前はゲーム内のマーケットボードでも確認してください。アイテム名の検索には <a href="https://v2.xivapi.com/" target="_blank" rel="noopener">XIVAPI</a> を使っています。価格が表示されないときは、ファイルのプレビューではなくSafariやChromeで開き直してみてください。FINAL FANTASY XIV © SQUARE ENIX
+  </div>
+</main>
+
+<script>
+var DICT = [
+  {id:46834, ja:"ネコ荷車の角笛", en:"Felyne Support Team Cart Horn"},
+  {id:23904, ja:"シーラカンス級艦橋", en:"Coelacanth-class Bridge"},
+  {id:21794, ja:"シャーク級艦体", en:"Shark-class Pressure Hull"},
+  {id:21795, ja:"シャーク級艦尾", en:"Shark-class Stern"},
+  {id:21792, ja:"シャーク級艦首", en:"Shark-class Bow"},
+  {id:21793, ja:"シャーク級艦橋", en:"Shark-class Bridge"},
+  {id:22528, ja:"ホエール級艦体", en:"Whale-class Pressure Hull"},
+  {id:21796, ja:"ウンキウ級艦首", en:"Unkiu-class Bow"}
+];
+var WORLDS = [
+  {dc:"Meteor", worlds:["Belias","Mandragora","Ramuh","Shinryu","Unicorn","Valefor","Yojimbo","Zeromus"]},
+  {dc:"Mana", worlds:["Anima","Asura","Chocobo","Hades","Ixion","Masamune","Pandaemonium","Titan"]},
+  {dc:"Elemental", worlds:["Aegis","Atomos","Carbuncle","Garuda","Gungnir","Kujata","Tonberry","Typhon"]},
+  {dc:"Gaia", worlds:["Alexander","Bahamut","Durandal","Fenrir","Ifrit","Ridill","Tiamat","Ultima"]}
+];
+var ALL_WORLDS = [];
+WORLDS.forEach(function(g){ ALL_WORLDS = ALL_WORLDS.concat(g.worlds); });
+// localStorageは環境によってアクセス自体が例外になるため、必ずこの経由で触る
+function storageGet(key){
+  try{ return window.localStorage.getItem(key); }catch(e){ return null; }
+}
+function storageSet(key, value){
+  try{ window.localStorage.setItem(key, value); }catch(e){}
+}
+var homeWorld = "Yojimbo";
+var savedWorld = storageGet("ff14-home-world");
+if(savedWorld && ALL_WORLDS.indexOf(savedWorld) >= 0) homeWorld = savedWorld;
+function getScopes(){
+  return [
+    {key:homeWorld, label:homeWorld + "（自ワールド）", home:true},
+    {key:"Meteor", label:"Meteor"},
+    {key:"Mana", label:"Mana"},
+    {key:"Elemental", label:"Elemental"},
+    {key:"Gaia", label:"Gaia"},
+    {key:"Japan", label:"日本全体"}
+  ];
+}
+var current = null;
+var $ = function(id){ return document.getElementById(id); };
+
+function fmt(n){ return n.toLocaleString("ja-JP"); }
+function fmtTime(ms){
+  if(!ms) return "—";
+  var d = new Date(ms);
+  return d.toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+function setStatus(msg, isError){
+  var s = $("status"); s.textContent = msg || ""; s.className = isError ? "error" : "";
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+function setDiag(msg){
+  var d = $("diag"); if(d) d.textContent = msg || "";
+}
+function describeError(e){
+  if(!e) return "不明なエラー";
+  return (e.name ? e.name + ": " : "") + (e.message || String(e));
+}
+// Safari/Chrome共通: CORS明示・認証情報なし・タイムアウト付き・1回だけ自動リトライ
+function fetchJson(url){
+  var attempt = function(){
+    var opts = {mode:"cors", credentials:"omit", cache:"no-store"};
+    var timer = null;
+    if(window.AbortController){
+      var ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(function(){ ctrl.abort(); }, 15000);
+    }
+    return fetch(url, opts).then(function(r){
+      if(timer) clearTimeout(timer);
+      if(!r.ok){
+        var err = new Error("HTTP " + r.status);
+        err.url = url;
+        throw err;
+      }
+      return r.json();
+    }, function(e){
+      if(timer) clearTimeout(timer);
+      if(e && e.name === "AbortError") e = new Error("タイムアウト（15秒）");
+      if(e) e.url = url;
+      throw e;
+    });
+  };
+  return attempt().catch(function(e){
+    return new Promise(function(resolve){ setTimeout(resolve, 800); })
+      .then(attempt);
+  });
+}
+window.addEventListener("error", function(ev){
+  setDiag("詳細: ページ内でエラーが発生しました（" + (ev.message || "不明") +
+    "）。SafariやChromeで開き直しても直らない場合は、この文をそのまま教えてください。");
+});
+
+// home world selector
+(function(){
+  var sel = $("homeWorld");
+  WORLDS.forEach(function(g){
+    var og = document.createElement("optgroup");
+    og.label = g.dc;
+    g.worlds.forEach(function(w){
+      var o = document.createElement("option");
+      o.value = w; o.textContent = w + "（" + g.dc + "）";
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  sel.value = homeWorld;
+  sel.addEventListener("change", function(){
+    homeWorld = sel.value;
+    storageSet("ff14-home-world", homeWorld);
+    if(current) loadItem(current.id, current.name);
+  });
+})();
+
+// quick chips
+DICT.forEach(function(item){
+  var b = document.createElement("button");
+  b.type = "button"; b.textContent = item.ja;
+  b.onclick = function(){ loadItem(item.id, item.ja); };
+  $("chips").appendChild(b);
+});
+
+$("searchForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  search($("q").value.trim());
+});
+$("reloadBtn").addEventListener("click", function(){
+  if(current) loadItem(current.id, current.name);
+});
+
+function search(q){
+  if(!q) return;
+  $("candidates").innerHTML = "";
+  if(/^\d+$/.test(q)){ loadItem(parseInt(q,10), null); return; }
+  var ql = q.toLowerCase();
+  var local = DICT.filter(function(d){
+    return d.ja.indexOf(q) >= 0 || d.en.toLowerCase().indexOf(ql) >= 0;
+  });
+  setStatus("「" + q + "」を検索中…");
+  var isJa = /[^\x00-\x7F]/.test(q);
+  var lang = isJa ? "ja" : "en";
+  var query = 'Name~"' + q.replace(/"/g,"") + '"';
+  var url = "https://v2.xivapi.com/api/search?sheets=Item&query=" +
+    encodeURIComponent(query) + "&fields=Name&language=" + lang + "&limit=12";
+  setDiag("");
+  fetchJson(url).then(function(data){
+    var seen = {}, list = [];
+    local.forEach(function(d){ seen[d.id]=1; list.push({id:d.id,name:d.ja}); });
+    (data.results || []).forEach(function(r){
+      if(r.fields && r.fields.Name && !seen[r.row_id]){
+        seen[r.row_id]=1; list.push({id:r.row_id, name:r.fields.Name});
+      }
+    });
+    if(list.length === 0){
+      setStatus("「" + q + "」に一致するアイテムが見つかりませんでした。名前の一部やアイテムIDで試してみてください。", true);
+      return;
+    }
+    if(list.length === 1){ loadItem(list[0].id, list[0].name); return; }
+    setStatus(list.length + "件見つかりました。選んでください。");
+    list.forEach(function(item){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = esc(item.name) + "<small>ID: " + item.id + "</small>";
+      b.onclick = function(){ $("candidates").innerHTML=""; loadItem(item.id, item.name); };
+      $("candidates").appendChild(b);
+    });
+  }).catch(function(e){
+    setDiag("詳細: " + url + " → " + describeError(e));
+    if(local.length){
+      setStatus("名前検索サービスに接続できなかったので、内蔵辞書の候補を表示します。", true);
+      local.forEach(function(d){
+        var b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = esc(d.ja) + "<small>ID: " + d.id + "</small>";
+        b.onclick = function(){ $("candidates").innerHTML=""; loadItem(d.id, d.ja); };
+        $("candidates").appendChild(b);
+      });
+    } else {
+      setStatus("名前検索サービスに接続できませんでした。アイテムID（数字）での検索は使えます。", true);
+    }
+  });
+}
+
+function resolveName(id){
+  var hit = DICT.filter(function(d){ return d.id === id; })[0];
+  if(hit) return Promise.resolve(hit.ja);
+  return fetchJson("https://v2.xivapi.com/api/sheet/Item/" + id + "?fields=Name&language=ja")
+    .then(function(d){ return (d.fields && d.fields.Name) || ("アイテムID " + id); })
+    .catch(function(){ return "アイテムID " + id; });
+}
+
+function loadItem(id, name){
+  setStatus("価格を取得中…");
+  setDiag("");
+  var nameP = name ? Promise.resolve(name) : resolveName(id);
+  var fetches = getScopes().map(function(s){
+    var listings = s.key === "Japan" ? 10 : 1;
+    var entries = s.key === "Japan" ? 10 : 0;
+    var url = "https://universalis.app/api/v2/" + s.key + "/" + id +
+      "?listings=" + listings + "&entries=" + entries;
+    return fetchJson(url)
+      .then(function(d){ return {scope:s, data:d, error:null}; })
+      .catch(function(e){ return {scope:s, data:null, error:e}; });
+  });
+  Promise.all([nameP].concat(fetches)).then(function(all){
+    var itemName = all[0], results = all.slice(1);
+    var failed = results.filter(function(r){ return !r.data; });
+    if(failed.length){
+      setDiag("詳細: " + failed.map(function(r){
+        return r.scope.label + "（" + (r.error && r.error.url ? r.error.url : "") +
+          "）→ " + describeError(r.error);
+      }).join(" / ") +
+      "。ファイルのプレビュー表示では通信が止まることがあります。SafariやChromeで開き直してみてください。");
+    }
+    if(results.every(function(r){ return !r.data; })){
+      setStatus("価格データを取得できませんでした。通信環境を確認するか、Universalisのページで直接確認してください。", true);
+      $("result").hidden = false;
+      $("itemName").textContent = itemName;
+      $("itemId").textContent = "ID: " + id;
+      $("uniLink").href = "https://universalis.app/market/" + id;
+      $("best").textContent = "いまは価格を取得できませんでした。";
+      $("dcGrid").innerHTML = ""; $("listings").innerHTML = ""; $("history").innerHTML = "";
+      current = {id:id, name:itemName};
+      return;
+    }
+    current = {id:id, name:itemName};
+    render(id, itemName, results);
+    setStatus("取得時刻: " + new Date().toLocaleString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"}) + "（価格は出品データの更新時刻ベース）");
+  });
+}
+
+function cheapest(data){
+  if(!data || !data.listings || data.listings.length === 0) return null;
+  var best = data.listings[0];
+  data.listings.forEach(function(l){ if(l.pricePerUnit < best.pricePerUnit) best = l; });
+  return best;
+}
+
+function render(id, name, results){
+  $("result").hidden = false;
+  $("itemName").textContent = name;
+  $("itemId").textContent = "ID: " + id;
+  $("uniLink").href = "https://universalis.app/market/" + id;
+
+  var home = cheapest(results[0].data);
+  var rows = results.map(function(r){
+    return {scope:r.scope, data:r.data, best:cheapest(r.data)};
+  });
+  var priced = rows.filter(function(r){ return r.best && r.scope.key !== "Japan"; });
+  var overall = priced.slice().sort(function(a,b){
+    return a.best.pricePerUnit - b.best.pricePerUnit;
+  })[0];
+
+  if(overall){
+    var world = overall.best.worldName || overall.scope.key;
+    var msg = "日本最安は <b>" + fmt(overall.best.pricePerUnit) + " ギル</b>（" +
+      esc(world) + " / " + esc(overall.scope.label) + "）";
+    if(home && !overall.scope.home){
+      var save = home.pricePerUnit - overall.best.pricePerUnit;
+      if(save > 0) msg += "。自ワールド（" + esc(homeWorld) + "）より " + fmt(save) + " ギル安いです。";
+      else if(save === 0) msg += "。自ワールド（" + esc(homeWorld) + "）と同額です。";
+      else msg += "。自ワールド（" + esc(homeWorld) + "）の方が " + fmt(-save) + " ギル安いです。";
+    } else if(home){
+      msg += "。自ワールド（" + esc(homeWorld) + "）が日本最安です。";
+    } else {
+      msg += "。自ワールド（" + esc(homeWorld) + "）には出品がありません。";
+    }
+    $("best").innerHTML = msg;
+  } else {
+    $("best").textContent = "現在、出品データがありません（売り切れ、またはマーケット取引不可のアイテムかもしれません）。";
+  }
+
+  $("dcGrid").innerHTML = rows.map(function(r){
+    var isCheapest = overall && r.best && r.scope.key !== "Japan" &&
+      r.best.pricePerUnit === overall.best.pricePerUnit;
+    var html = '<div class="dc' + (r.scope.home ? " home" : "") + (isCheapest ? " cheapest" : "") + '">' +
+      '<div class="scope"><span>' + esc(r.scope.label) + '</span><span class="badges">' +
+      (r.scope.home ? '<span class="badge home-badge">自ワールド</span>' : "") +
+      (isCheapest ? '<span class="badge">最安</span>' : "") + "</span></div>";
+    if(!r.data){
+      html += '<div class="meta">取得できませんでした</div>';
+    } else if(!r.best){
+      html += '<div class="price">出品なし</div>' +
+        '<div class="meta">更新: ' + fmtTime(r.data.lastUploadTime) + "</div>";
+    } else {
+      html += '<div class="price">' + fmt(r.best.pricePerUnit) + " <small>ギル</small></div>";
+      var meta = [];
+      if(r.best.worldName && !r.scope.home) meta.push("ワールド: " + esc(r.best.worldName));
+      if(home && !r.scope.home){
+        var diff = r.best.pricePerUnit - home.pricePerUnit;
+        if(diff < 0) meta.push(esc(homeWorld) + '比 <span class="diff-good">−' + fmt(-diff) + " ギル</span>");
+        else if(diff > 0) meta.push(esc(homeWorld) + '比 <span class="diff-bad">+' + fmt(diff) + " ギル</span>");
+        else meta.push(esc(homeWorld) + "と同額");
+      }
+      meta.push("更新: " + fmtTime(r.data.lastUploadTime));
+      html += '<div class="meta">' + meta.join("<br>") + "</div>";
+    }
+    return html + "</div>";
+  }).join("");
+
+  var japan = results[results.length - 1].data;
+  var listings = (japan && japan.listings) ? japan.listings.slice()
+    .sort(function(a,b){ return a.pricePerUnit - b.pricePerUnit; }) : [];
+  $("listings").innerHTML = listings.length ? listings.map(function(l){
+    return "<tr><td>" + esc(l.worldName || "—") + (l.worldName === homeWorld ? '<span class="home-tag">自ワールド</span>' : "") + (l.hq ? '<span class="hq">HQ</span>' : "") +
+      '</td><td class="num">' + fmt(l.pricePerUnit) + '</td><td class="num">' + fmt(l.quantity) +
+      '</td><td class="num">' + fmt(l.total) + "</td></tr>";
+  }).join("") : '<tr><td colspan="4">出品データがありません</td></tr>';
+
+  var history = (japan && japan.recentHistory) ? japan.recentHistory : [];
+  $("history").innerHTML = history.length ? history.map(function(h){
+    return "<tr><td>" + fmtTime(h.timestamp * 1000) + "</td><td>" + esc(h.worldName || "—") + (h.worldName === homeWorld ? '<span class="home-tag">自ワールド</span>' : "") +
+      (h.hq ? '<span class="hq">HQ</span>' : "") + '</td><td class="num">' + fmt(h.pricePerUnit) +
+      '</td><td class="num">' + fmt(h.quantity) + "</td></tr>";
+  }).join("") : '<tr><td colspan="4">取引履歴がありません</td></tr>';
+}
+
+// initial: ネコ荷車の角笛
+loadItem(46834, "ネコ荷車の角笛");
+</script>
+</body>
+</html>
