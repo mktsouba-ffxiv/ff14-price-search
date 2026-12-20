@@ -51,9 +51,15 @@
     background:var(--panel);color:var(--ink);font-size:.88rem;cursor:pointer}
   .chips button:hover{border-color:var(--gold)}
   #candidates{margin-top:10px;display:grid;gap:6px}
+  #candidates:not(:empty){max-height:min(52vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
   #candidates button{text-align:left;min-height:44px;padding:8px 14px;border:1px solid var(--line);
-    border-radius:10px;background:var(--panel);color:var(--ink);font-size:.95rem;cursor:pointer}
-  #candidates button small{color:var(--sub);margin-left:8px}
+    border-radius:10px;background:var(--panel);color:var(--ink);font-size:.95rem;cursor:pointer;width:100%}
+  #candidates button:hover,#candidates button:focus-visible{border-color:var(--gold);outline:none}
+  #candidates button small{color:var(--sub);margin-left:8px;white-space:nowrap}
+  #candidates button.more{text-align:center;font-weight:700;color:var(--gold);
+    border:1.5px dashed var(--gold);background:var(--gold-soft);min-height:48px}
+  #candidates button.more:disabled{opacity:.6;cursor:wait}
   #status{margin:16px 0 0;color:var(--sub);font-size:.9rem;min-height:1.2em}
   #status.error{color:var(--bad)}
   #diag{margin:6px 0 0;color:var(--sub);font-size:.78rem;line-height:1.6;word-break:break-all}
@@ -292,9 +298,103 @@ $("reloadBtn").addEventListener("click", function(){
   if(current) loadItem(current.id, current.name);
 });
 
+var SEARCH_PAGE_SIZE = 50;
+var searchState = null;
+
+function candidateButton(item){
+  var b = document.createElement("button");
+  b.type = "button";
+  b.innerHTML = esc(item.name) + "<small>ID: " + item.id + "</small>";
+  b.onclick = function(){ $("candidates").innerHTML=""; searchState = null; loadItem(item.id, item.name); };
+  return b;
+}
+
+function renderCandidates(){
+  var box = $("candidates");
+  box.innerHTML = "";
+  searchState.list.forEach(function(item){ box.appendChild(candidateButton(item)); });
+  if(searchState.next){
+    var more = document.createElement("button");
+    more.type = "button";
+    more.className = "more";
+    more.textContent = searchState.loading ? "読み込み中…" :
+      "もっと見る（次の" + SEARCH_PAGE_SIZE + "件）";
+    more.disabled = !!searchState.loading;
+    more.onclick = function(){ fetchSearchPage(true); };
+    box.appendChild(more);
+  }
+  var msg = searchState.list.length + "件表示中です。";
+  msg += searchState.list.length > 8 ? "リストをスクロールして選んでください。" : "選んでください。";
+  if(searchState.next) msg += "まだ続きがあります。";
+  setStatus(msg);
+}
+
+function searchUrl(cursor){
+  var url = "https://v2.xivapi.com/api/search?sheets=Item&query=" +
+    encodeURIComponent(searchState.query) + "&fields=Name&language=" + searchState.lang +
+    "&limit=" + SEARCH_PAGE_SIZE;
+  if(cursor) url += "&cursor=" + encodeURIComponent(cursor);
+  return url;
+}
+
+function fetchSearchPage(isMore){
+  if(!searchState || searchState.loading) return;
+  var state = searchState;
+  state.loading = true;
+  if(isMore) renderCandidates();
+  var url = searchUrl(isMore ? state.next : null);
+  fetchJson(url).then(function(data){
+    if(searchState !== state) return; // 別の検索が始まっていたら捨てる
+    state.loading = false;
+    (data.results || []).forEach(function(r){
+      if(r.fields && r.fields.Name && !state.seen[r.row_id]){
+        state.seen[r.row_id]=1; state.list.push({id:r.row_id, name:r.fields.Name});
+      }
+    });
+    state.next = data.next || null;
+    if(state.list.length === 0){
+      searchState = null;
+      setStatus("「" + state.q + "」に一致するアイテムが見つかりませんでした。名前の一部やアイテムIDで試してみてください。", true);
+      return;
+    }
+    if(state.list.length === 1 && !state.next){
+      var only = state.list[0];
+      searchState = null;
+      $("candidates").innerHTML = "";
+      loadItem(only.id, only.name);
+      return;
+    }
+    renderCandidates();
+    if(isMore){
+      // 追加分が見えるよう、リストを少しだけ下へ
+      var box = $("candidates");
+      box.scrollTop = Math.max(0, box.scrollHeight - box.clientHeight - 56);
+    }
+  }).catch(function(e){
+    if(searchState !== state) return;
+    state.loading = false;
+    setDiag("詳細: " + url + " → " + describeError(e));
+    if(isMore){
+      // 既に出ている候補はそのまま使えるようにする
+      renderCandidates();
+      setStatus("続きを読み込めませんでした。表示中の" + state.list.length + "件から選ぶか、もう一度「もっと見る」を押してください。", true);
+    } else if(state.local.length){
+      searchState = null;
+      setStatus("名前検索サービスに接続できなかったので、内蔵辞書の候補を表示します。", true);
+      state.local.forEach(function(d){
+        $("candidates").appendChild(candidateButton({id:d.id, name:d.ja}));
+      });
+    } else {
+      searchState = null;
+      setStatus("名前検索サービスに接続できませんでした。アイテムID（数字）での検索は使えます。", true);
+    }
+  });
+}
+
 function search(q){
   if(!q) return;
   $("candidates").innerHTML = "";
+  searchState = null;
   if(/^\d+$/.test(q)){ loadItem(parseInt(q,10), null); return; }
   var ql = q.toLowerCase();
   var local = DICT.filter(function(d){
@@ -302,47 +402,20 @@ function search(q){
   });
   setStatus("「" + q + "」を検索中…");
   var isJa = /[^\x00-\x7F]/.test(q);
-  var lang = isJa ? "ja" : "en";
-  var query = 'Name~"' + q.replace(/"/g,"") + '"';
-  var url = "https://v2.xivapi.com/api/search?sheets=Item&query=" +
-    encodeURIComponent(query) + "&fields=Name&language=" + lang + "&limit=12";
+  var seen = {}, list = [];
+  local.forEach(function(d){ seen[d.id]=1; list.push({id:d.id,name:d.ja}); });
+  searchState = {
+    q: q,
+    lang: isJa ? "ja" : "en",
+    query: 'Name~"' + q.replace(/"/g,"") + '"',
+    local: local,
+    seen: seen,
+    list: list,
+    next: null,
+    loading: false
+  };
   setDiag("");
-  fetchJson(url).then(function(data){
-    var seen = {}, list = [];
-    local.forEach(function(d){ seen[d.id]=1; list.push({id:d.id,name:d.ja}); });
-    (data.results || []).forEach(function(r){
-      if(r.fields && r.fields.Name && !seen[r.row_id]){
-        seen[r.row_id]=1; list.push({id:r.row_id, name:r.fields.Name});
-      }
-    });
-    if(list.length === 0){
-      setStatus("「" + q + "」に一致するアイテムが見つかりませんでした。名前の一部やアイテムIDで試してみてください。", true);
-      return;
-    }
-    if(list.length === 1){ loadItem(list[0].id, list[0].name); return; }
-    setStatus(list.length + "件見つかりました。選んでください。");
-    list.forEach(function(item){
-      var b = document.createElement("button");
-      b.type = "button";
-      b.innerHTML = esc(item.name) + "<small>ID: " + item.id + "</small>";
-      b.onclick = function(){ $("candidates").innerHTML=""; loadItem(item.id, item.name); };
-      $("candidates").appendChild(b);
-    });
-  }).catch(function(e){
-    setDiag("詳細: " + url + " → " + describeError(e));
-    if(local.length){
-      setStatus("名前検索サービスに接続できなかったので、内蔵辞書の候補を表示します。", true);
-      local.forEach(function(d){
-        var b = document.createElement("button");
-        b.type = "button";
-        b.innerHTML = esc(d.ja) + "<small>ID: " + d.id + "</small>";
-        b.onclick = function(){ $("candidates").innerHTML=""; loadItem(d.id, d.ja); };
-        $("candidates").appendChild(b);
-      });
-    } else {
-      setStatus("名前検索サービスに接続できませんでした。アイテムID（数字）での検索は使えます。", true);
-    }
-  });
+  fetchSearchPage(false);
 }
 
 function resolveName(id){
